@@ -63,3 +63,46 @@ class OnlineTests(unittest.TestCase):
             self.assertIn('repeated customer/account rows', result['results'][-1][0]['cells'][5][0])
 
 if __name__=='__main__': unittest.main()
+
+
+class VersionedOnlineTests(unittest.TestCase):
+    def test_v20_submission_and_lab_and_legacy_contract(self):
+        from scv_v20.validation_engine import CHECKS, make_test_file
+
+        record = {"SCVID": "RELEASE-SYNTHETIC", "Sort Code": "AAAAAA",
+                  "Account Number": "00001234", "Account Balance in Original Currency": "100",
+                  "Currency of Account": "GBP", "Exchange Rate": "2",
+                  "Account Balance in Sterling": "100", "Aggregate Balance": "100"}
+        source = make_test_file([record])
+        files = [{"name": "123456-20261207090000SCVFull.txt", "source": source}]
+        headers = {"Authorization": "Bearer unit-test-only"}
+        endpoints = [
+            ("/api/v20/submission/inspect", {"files": files}),
+            ("/api/v20/submission/validate", {"files": files, "selected": ["DQ_12", "DQ_38"]}),
+            ("/api/v20/lab/run", {"code": "DQ_12", "records": [record]}),
+            ("/api/v20/validate", {"source": source, "selected": ["DQ_12"]}),
+        ]
+        with patch.dict(os.environ, {"SCV_LOOKUP_TOKEN": "unit-test-only"}), TestClient(main.app) as client:
+            for path, payload in endpoints:
+                self.assertEqual(client.post(path, json=payload).status_code, 401)
+            reports = [client.post(path, json=payload, headers=headers) for path, payload in endpoints]
+            for report in reports:
+                self.assertEqual(report.status_code, 200, report.text)
+            preview, validation, lab, direct = [report.json() for report in reports]
+            self.assertTrue(preview["canValidate"])
+            self.assertTrue(validation["complete"])
+            self.assertEqual(validation["checksRun"], ["DQ_38", "DQ_12"])
+            self.assertEqual(len(validation["results"]), len(CHECKS))
+            indices = {code: i for i, (code, _, _) in enumerate(CHECKS)}
+            i = indices["DQ_12"]
+            row, = validation["results"][i]
+            self.assertEqual(row["cells"][2:5], [["Sort Code"], ["AAAAAA"], ["Invalid Sort Code"]])
+            self.assertTrue(row["sources"])
+            self.assertEqual(validation["gradingAffectedCustomers"][i], 0)
+            self.assertEqual(direct["affectedRecords"][i], 1)
+            self.assertEqual(lab["findings"][0]["reason"], "Invalid Sort Code")
+            self.assertEqual(len(validation["results"][indices["DQ_38"]]), 2)
+            invalid = client.post("/api/v20/validate", json={"source": "bad"}, headers=headers)
+            self.assertEqual((invalid.status_code, invalid.json()["code"]), (400, "FAILED_IMPORT"))
+            legacy = client.post("/api/validate", json={"source": source, "selected": ["FFSTP_6D"]}, headers=headers).json()
+            self.assertEqual(len(legacy["results"]), 11)

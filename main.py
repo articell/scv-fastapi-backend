@@ -1,12 +1,15 @@
 import os
 from hmac import compare_digest
-from typing import Annotated
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from validation_engine import ValidationError, decode_upload, evaluate
 from validation_lab import run_lab
+from scv_v20.submission_import import inspect_submission, validate_submission
+from scv_v20.validation_engine import ValidationError as V20ValidationError, evaluate as evaluate_v20
+from scv_v20.validation_lab import run_lab as run_lab_v20
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -72,6 +75,7 @@ def lookup(batch: PostcodeBatch):
     }
 
 
+@app.exception_handler(V20ValidationError)
 @app.exception_handler(ValidationError)
 async def invalid_file(request: Request, error: ValidationError):
     return JSONResponse({"message": str(error), "code": error.code}, status_code=400)
@@ -117,3 +121,34 @@ def validate(run: ValidationRun):
 @app.post("/api/lab/run", dependencies=[Depends(authenticate)])
 def lab(run: LabRun):
     return run_lab(run.code, run.records, run.file, run.condition, postcode_lookup)
+
+
+class TextComponent(BaseModel):
+    name: str
+    source: str = Field(max_length=20_000_000)
+    assignment: Literal["A", "B", "C", "D", "ABD", "ABCD"] | None = None
+
+
+class SubmissionRun(BaseModel):
+    files: list[TextComponent] = Field(max_length=4)
+    selected: list[str] | None = None
+
+
+@app.post("/api/v20/submission/inspect", dependencies=[Depends(authenticate)])
+def inspect_components_v20(run: SubmissionRun):
+    return inspect_submission(run.files)
+
+
+@app.post("/api/v20/submission/validate", dependencies=[Depends(authenticate)])
+def validate_components_v20(run: SubmissionRun):
+    return validate_submission(run.files, run.selected, postcode_lookup)
+
+
+@app.post("/api/v20/validate", dependencies=[Depends(authenticate)])
+def validate_v20(run: ValidationRun):
+    return evaluate_v20(run.source, run.selected, postcode_lookup)
+
+
+@app.post("/api/v20/lab/run", dependencies=[Depends(authenticate)])
+def lab_v20(run: LabRun):
+    return run_lab_v20(run.code, run.records, run.file, run.condition, postcode_lookup)
