@@ -10,6 +10,9 @@ from validation_lab import run_lab
 from scv_v20.submission_import import inspect_submission, validate_submission
 from scv_v20.validation_engine import ValidationError as V20ValidationError, evaluate as evaluate_v20
 from scv_v20.validation_lab import run_lab as run_lab_v20
+from scv_v22.submission_import import inspect_submission as inspect_submission_v22, validate_submission as validate_submission_v22
+from scv_v22.validation_engine import ValidationError as V22ValidationError, evaluate as evaluate_v22
+from scv_v22.validation_lab import run_lab as run_lab_v22
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -75,6 +78,7 @@ def lookup(batch: PostcodeBatch):
     }
 
 
+@app.exception_handler(V22ValidationError)
 @app.exception_handler(V20ValidationError)
 @app.exception_handler(ValidationError)
 async def invalid_file(request: Request, error: ValidationError):
@@ -152,3 +156,41 @@ def validate_v20(run: ValidationRun):
 @app.post("/api/v20/lab/run", dependencies=[Depends(authenticate)])
 def lab_v20(run: LabRun):
     return run_lab_v20(run.code, run.records, run.file, run.condition, postcode_lookup)
+
+
+class V22ReviewContext(BaseModel):
+    # Browser-supplied inputs for DQ_17. These do not confer access.
+    firm: str = Field(default="", max_length=120)
+    creditUnion: bool | None = None
+
+
+class V22ValidationRun(ValidationRun):
+    context: V22ReviewContext = Field(default_factory=V22ReviewContext)
+
+
+class V22SubmissionRun(SubmissionRun):
+    context: V22ReviewContext = Field(default_factory=V22ReviewContext)
+
+
+class V22LabRun(LabRun):
+    context: V22ReviewContext = Field(default_factory=V22ReviewContext)
+
+
+@app.post("/api/v22/submission/inspect", dependencies=[Depends(authenticate)])
+def inspect_components_v22(run: V22SubmissionRun):
+    return inspect_submission_v22(run.files)
+
+
+@app.post("/api/v22/submission/validate", dependencies=[Depends(authenticate)])
+def validate_components_v22(run: V22SubmissionRun):
+    return validate_submission_v22(run.files, run.selected, postcode_lookup, context=run.context.model_dump())
+
+
+@app.post("/api/v22/validate", dependencies=[Depends(authenticate)])
+def validate_v22(run: V22ValidationRun):
+    return evaluate_v22(run.source, run.selected, postcode_lookup, context=run.context.model_dump())
+
+
+@app.post("/api/v22/lab/run", dependencies=[Depends(authenticate)])
+def lab_v22(run: V22LabRun):
+    return run_lab_v22(run.code, run.records, run.file, run.condition, postcode_lookup, context=run.context.model_dump())
