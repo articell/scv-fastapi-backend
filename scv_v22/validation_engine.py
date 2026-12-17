@@ -57,6 +57,10 @@ ADDRESS_FIELDS = {f"Address Line {i}" for i in range(1, 7)}
 TEXT_LINE_ENDING = re.compile(r"\r\n|\n|\r")
 
 
+class PostcodeReferenceUnavailable(RuntimeError):
+    """The postcode reference could not answer the validation request."""
+
+
 class ValidationError(ValueError):
     def __init__(self, message, code=None):
         super().__init__(message)
@@ -1231,15 +1235,25 @@ def evaluate_records(headers, records, selected=None, lookup=None, *, submitted_
             if not grade:
                 finding["classification"] = "Could not verify"
     release = None
+    postcode_reference_unavailable = False
     if postcode_rows:
-        if lookup is None:
-            raise ValidationError("The postcode reference lookup is required for FFSTP_12.")
-        response = lookup(list(postcode_rows))
-        release = response["release"]
-        for key in response["missing"]:
-            for row_index, scvid, status, postcode in postcode_rows[key]:
-                reason = "UK postcode was not found in the postcode reference dataset"
-                flag(4, row_index, scvid, reason, [[scvid], [status], [postcode], [reason]], ["Post Code"])
+        try:
+            if lookup is None:
+                raise PostcodeReferenceUnavailable()
+            response = lookup(list(postcode_rows))
+        except PostcodeReferenceUnavailable:
+            postcode_reference_unavailable = True
+            for rows in postcode_rows.values():
+                for row_index, scvid, _, _ in rows:
+                    withhold(4, records[row_index], scvid, ("Post Code",),
+                             "UK postcode could not be verified because the postcode reference is unavailable.",
+                             "UK postcode reference lookup", record_index=row_index)
+        else:
+            release = response["release"]
+            for key in response["missing"]:
+                for row_index, scvid, status, postcode in postcode_rows[key]:
+                    reason = "UK postcode was not found in the postcode reference dataset"
+                    flag(4, row_index, scvid, reason, [[scvid], [status], [postcode], [reason]], ["Post Code"])
     valid_totals = [amount for customer, amount in submitted_totals.items()
                     if amount is not None and customer not in disputed_total_customers]
     aggregate_amount = None
@@ -1268,6 +1282,8 @@ def evaluate_records(headers, records, selected=None, lookup=None, *, submitted_
     }
     if linked or unverified:
         result["unverified"] = list(unverified.values())
+    if postcode_reference_unavailable:
+        result.update(postcodeReferenceUnavailable=True, complete=False, partial=True)
     result["resultsByScvid"] = {
         "rows": [[display, sorted(failed_by_customer.get(key, ()))] for key, display in display_ids.items()],
         "total": sum(map(len, failed_by_customer.values())),

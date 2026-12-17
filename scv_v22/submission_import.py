@@ -382,7 +382,8 @@ def validate_submission(files, selected=None, lookup=None, *, context=None):
     if not preview["canValidate"]:
         return {"complete": False, "submission": preview}
     result = evaluate_records(LAYOUT48, linked, selected, lookup, linked=True, context=context)
-    result.update(complete=not integrity, partial=bool(integrity), integrity=integrity,
+    partial = bool(integrity or result.get("postcodeReferenceUnavailable"))
+    result.update(complete=not partial, partial=partial, integrity=integrity,
                   submission=preview, accountRecords=sum(row.parts[2] is not None for row in linked),
                   records=sum(file.get("rows", 0) for file in preview["files"]))
     return result

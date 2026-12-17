@@ -1,3 +1,4 @@
+import logging
 import os
 from hmac import compare_digest
 from typing import Annotated, Literal
@@ -12,12 +13,14 @@ from scv_v20.validation_engine import ValidationError as V20ValidationError, eva
 from scv_v20.validation_lab import run_lab as run_lab_v20
 from scv_v22.submission_import import inspect_submission as inspect_submission_v22, validate_submission as validate_submission_v22
 from scv_v22.validation_engine import ValidationError as V22ValidationError, evaluate as evaluate_v22
+from scv_v22.validation_engine import PostcodeReferenceUnavailable as V22PostcodeReferenceUnavailable
 from scv_v22.validation_lab import run_lab as run_lab_v22
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, StringConstraints
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 bearer = HTTPBearer(auto_error=False)
+logger = logging.getLogger("uvicorn.error")
 PostcodeKey = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9]{5,7}$")]
 ReleaseID = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]
 
@@ -43,15 +46,18 @@ def health():
 @app.post("/postcodes/lookup", dependencies=[Depends(authenticate)])
 def lookup(batch: PostcodeBatch):
     keys = list(dict.fromkeys(batch.postcode_keys))
+    stage = "database_connection"
     try:
         with psycopg.connect(sslmode="verify-full", connect_timeout=10) as database:
             database.execute("SET LOCAL statement_timeout = '10s'")
+            stage = "reference_release"
             release = batch.postcode_release
             if release is None:
                 active = database.execute(
                     "SELECT release_id FROM scv_reference.current_postcode_release"
                 ).fetchone()
                 if active is None:
+                    logger.warning("Postcode lookup unavailable stage=%s reason=missing_active_release", stage)
                     raise HTTPException(503, "No active postcode release")
                 release = active[0]
             exists = database.execute(
@@ -59,7 +65,9 @@ def lookup(batch: PostcodeBatch):
                 (release,),
             ).fetchone()[0]
             if not exists:
+                logger.warning("Postcode lookup unavailable stage=%s reason=missing_release_data", stage)
                 raise HTTPException(503, "Postcode release unavailable")
+            stage = "postcode_query"
             found = database.execute(
                 """
                 SELECT postcode_key FROM scv_reference.postcode
@@ -69,7 +77,8 @@ def lookup(batch: PostcodeBatch):
                 (release, keys),
             )
             matched = {row[0] for row in found}
-    except psycopg.Error:
+    except psycopg.Error as error:
+        logger.warning("Postcode lookup unavailable stage=%s error_type=%s", stage, type(error).__name__)
         raise HTTPException(503, "Postcode database unavailable") from None
 
     return {
@@ -183,14 +192,23 @@ def inspect_components_v22(run: V22SubmissionRun):
 
 @app.post("/api/v22/submission/validate", dependencies=[Depends(authenticate)])
 def validate_components_v22(run: V22SubmissionRun):
-    return validate_submission_v22(run.files, run.selected, postcode_lookup, context=run.context.model_dump())
+    return validate_submission_v22(run.files, run.selected, postcode_lookup_v22, context=run.context.model_dump())
 
 
 @app.post("/api/v22/validate", dependencies=[Depends(authenticate)])
 def validate_v22(run: V22ValidationRun):
-    return evaluate_v22(run.source, run.selected, postcode_lookup, context=run.context.model_dump())
+    return evaluate_v22(run.source, run.selected, postcode_lookup_v22, context=run.context.model_dump())
 
 
 @app.post("/api/v22/lab/run", dependencies=[Depends(authenticate)])
 def lab_v22(run: V22LabRun):
-    return run_lab_v22(run.code, run.records, run.file, run.condition, postcode_lookup, context=run.context.model_dump())
+    return run_lab_v22(run.code, run.records, run.file, run.condition, postcode_lookup_v22, context=run.context.model_dump())
+
+
+def postcode_lookup_v22(keys):
+    try:
+        return postcode_lookup(keys)
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+        raise V22PostcodeReferenceUnavailable() from error
