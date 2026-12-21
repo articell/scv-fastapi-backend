@@ -1,0 +1,9 @@
+# v25 prepared release - not published
+
+Scope: DQ_34 v2.1 minimum 80 for exact valid personal evidence before identifier caps; actual point evidence and six columns; disputed NINO not a reliable contradiction; per-row automatically saved four-choice responses, lone positives pending, two/three positives counted once across overlaps, preserved historical reviews and scores; no selection or Save Response controls and no header audit disclosure; minimum-three-digit Group ID display; 48-column sample alongside unchanged 51-column sample.
+
+44 checks retain catalogue/API positions. Existing authentication, account-only Site policy and server secrets are unchanged. Render adds v25 alongside unchanged v24/v22/v20; hosted Supabase, TLS and postcode Partial handling remain. No local SQLite configuration, credentials, databases or submissions included. Next development is outside these branches.
+
+Passed: 28 focused Python regressions, Node response/History cases, focused headless Chrome DQ_34/Lab/Excel workflow, and 48-column header/row/footer/validation equivalence checks. Package/API checks are recorded in the main HANDOFF after execution. Broader TestClient suites retain the previously documented incomplete dependency limitation. Signed-in production and desktop Excel are pending user verification. Local port 8000 was previously proven stale v1; this preparation uses fresh test servers and packaged source.
+
+Release approval must identify both candidate SHAs. Push backend main first (Render auto-deploys); verify live SHA, health and retained v24 compatibility before publishing the Site package. User performs signed-in checks. Roll back Studio first to f538cfb518c6545c440bd8dbf55376aa89333ebb / appgdep_6b27c5e5b694819193c04851715195d4, then backend if needed to cb159571a640cfe2a857a9407c4cefc783f3b1f6 / dep-dcjpo50u01pc73eff4v0. Preserve the current Site access policy and environment settings.
