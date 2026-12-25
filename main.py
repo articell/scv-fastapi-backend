@@ -33,6 +33,11 @@ from scv_v26.validation_engine import ValidationError as V26ValidationError, eva
 from scv_v26.validation_engine import PostcodeReferenceUnavailable as V26PostcodeReferenceUnavailable
 from scv_v26.validation_lab import run_lab as run_lab_v26
 
+from scv_v27.submission_import import inspect_submission as inspect_submission_v27, validate_submission as validate_submission_v27
+from scv_v27.validation_engine import ValidationError as V27ValidationError, evaluate as evaluate_v27
+from scv_v27.validation_engine import PostcodeReferenceUnavailable as V27PostcodeReferenceUnavailable
+from scv_v27.validation_lab import run_lab as run_lab_v27
+
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 bearer = HTTPBearer(auto_error=False)
 logger = logging.getLogger("uvicorn.error")
@@ -102,6 +107,7 @@ def lookup(batch: PostcodeBatch):
     }
 
 
+@app.exception_handler(V27ValidationError)
 @app.exception_handler(V26ValidationError)
 @app.exception_handler(V25ValidationError)
 @app.exception_handler(V24ValidationError)
@@ -371,3 +377,50 @@ def postcode_lookup_v26(keys):
         if error.status_code != 503:
             raise
         raise V26PostcodeReferenceUnavailable() from error
+
+
+class V27ReviewContext(BaseModel):
+    # Browser-supplied inputs for DQ_17. These do not confer access.
+    firm: str = Field(default="", max_length=120)
+    creditUnion: bool | None = None
+
+
+class V27ValidationRun(ValidationRun):
+    context: V27ReviewContext = Field(default_factory=V27ReviewContext)
+
+
+class V27SubmissionRun(SubmissionRun):
+    context: V27ReviewContext = Field(default_factory=V27ReviewContext)
+
+
+class V27LabRun(LabRun):
+    context: V27ReviewContext = Field(default_factory=V27ReviewContext)
+
+
+@app.post("/api/v27/submission/inspect", dependencies=[Depends(authenticate)])
+def inspect_components_v27(run: V27SubmissionRun):
+    return inspect_submission_v27(run.files)
+
+
+@app.post("/api/v27/submission/validate", dependencies=[Depends(authenticate)])
+def validate_components_v27(run: V27SubmissionRun):
+    return validate_submission_v27(run.files, run.selected, postcode_lookup_v27, context=run.context.model_dump())
+
+
+@app.post("/api/v27/validate", dependencies=[Depends(authenticate)])
+def validate_v27(run: V27ValidationRun):
+    return evaluate_v27(run.source, run.selected, postcode_lookup_v27, context=run.context.model_dump())
+
+
+@app.post("/api/v27/lab/run", dependencies=[Depends(authenticate)])
+def lab_v27(run: V27LabRun):
+    return run_lab_v27(run.code, run.records, run.file, run.condition, postcode_lookup_v27, context=run.context.model_dump())
+
+
+def postcode_lookup_v27(keys):
+    try:
+        return postcode_lookup(keys)
+    except HTTPException as error:
+        if error.status_code != 503:
+            raise
+        raise V27PostcodeReferenceUnavailable() from error
