@@ -1,11 +1,10 @@
 {
-  "target_version": 25,
+  "target_version": 26,
   "status": "prepared-not-published",
-  "local_revision": "24-local-sample-downloads-1",
-  "source_base_commit": "813a69a325067f9415c8536ba51722b8173ddad2",
-  "source_checkpoint_status": "local checkpoint created; GitHub push pending release approval",
-  "studio_baseline": "f538cfb518c6545c440bd8dbf55376aa89333ebb",
-  "backend_baseline": "cb159571a640cfe2a857a9407c4cefc783f3b1f6",
+  "local_revision": "25-local-result-column-widths-1",
+  "source_checkpoint": "b2a6b916f1fb12133710e05394788bd37b6600f3",
+  "studio_baseline": "6241033632bb1eb8da192bab5a10a0b8390990e5",
+  "backend_baseline": "db14394391ab027fd161967709811d17a7ce3add",
   "checks": [
     "FFSTP_2D",
     "FFSTP_9",
@@ -52,7 +51,6 @@
     "TQ_04",
     "TQ_05"
   ],
-  "api_namespace": "/api/v25",
-  "manual_production_verification": "pending",
-  "accepted_checkpoint": "0678330656a5af85404bef8593f1f854124e9eb2"
+  "api_namespace": "/api/v26",
+  "manual_production_verification": "pending user testing"
 }
