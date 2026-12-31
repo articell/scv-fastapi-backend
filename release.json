@@ -1,10 +1,9 @@
 {
-  "target_version": 27,
+  "target_version": 28,
   "status": "prepared-not-published",
-  "local_revision": "26-local-dq34-member-evidence-1",
-  "source_checkpoint": "4b46bf1277f4cfab748d109c58a053b10babb8d9",
-  "studio_baseline": "c8ce2b99165a179fcb1a5be204fce4005c54ee36",
-  "backend_baseline": "e85048d8bc66bc88fbc3f5844fb86ad4e0b80dd4",
+  "local_revision": "27-local-https-1",
+  "studio_baseline": "122758601e82808f682df953a50ced01756fb73a",
+  "backend_baseline": "afd639a710ad57f00a1f902d7318e41f0c15ff14",
   "checks": [
     "FFSTP_2D",
     "FFSTP_9",
@@ -49,8 +48,8 @@
     "TQ_02",
     "TQ_03",
     "TQ_04",
-    "TQ_05"
+    "TQ_05",
+    "FFSTP_19"
   ],
-  "api_namespace": "/api/v27",
-  "manual_production_verification": "pending user testing"
+  "source_checkpoint": "73ef14e54fc2819d1af249d0fbea27cfbb1411a0"
 }
